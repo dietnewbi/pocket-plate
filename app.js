@@ -14,7 +14,7 @@ let mealModel, reviewModel, mock = false;
 
 async function initAI() {
   mock = !firebaseConfig || new URLSearchParams(location.search).has('mock');
-  if (mock) { $('status').textContent = 'Demo mode — add your Firebase config to use real AI'; return; }
+  if (mock) { chip("Demo"); return; }
   const [{ initializeApp }, { initializeAppCheck, ReCaptchaEnterpriseProvider }, ai] = await Promise.all([
     import(`${SDK}/firebase-app.js`), import(`${SDK}/firebase-app-check.js`), import(`${SDK}/firebase-ai.js`)]);
   const app = initializeApp(firebaseConfig);
@@ -41,19 +41,19 @@ async function initAI() {
 async function checkDevice() {
   const LM = self.LanguageModel;
   const st = LM ? await LM.availability().catch(() => 'unavailable') : 'unavailable';
-  if (st === 'available') $('status').textContent = 'On-device Gemini Nano ready — meals stay on this device';
+  if (st === 'available') chip("On-device", true);
   else if (st === 'downloadable' || st === 'downloading') {
-    $('status').textContent = 'On-device model not downloaded yet — using cloud until it is';
+    chip("Cloud");
     $('prepare').hidden = false;
-  } else $('status').textContent = 'No on-device model in this browser — using cloud';
+  } else chip("Cloud");
   return st;
 }
 
 $('prepare').addEventListener('click', async () => {
   $('prepare').disabled = true;
   try {
-    await mealModel.initializeDeviceModel((p) => { $('status').textContent = `Downloading on-device model… ${Math.round(p * 100)}%`; });
-  } catch (e) { $('status').textContent = 'Download failed: ' + e.message; }
+    await mealModel.initializeDeviceModel((p) => { chip(`Downloading ${Math.round(p * 100)}%`); });
+  } catch (e) { chip('Cloud'); }
   $('prepare').hidden = (await checkDevice()) === 'available';
   $('prepare').disabled = false;
 });
@@ -68,7 +68,9 @@ async function run(model, prompt, mockAnswer) {
 }
 
 const label = { ON_DEVICE: 'on-device', IN_CLOUD: 'cloud', MOCK: 'demo' };
-const badge = (src, ms) => `<span class="badge ${src}">${label[src] || src}</span>${ms ? ms + ' ms' : ''}`;
+const badge = (src, ms) => `<div class="src"><i class="dot ${src}"></i>${label[src] || src}${ms ? ' · ' + ms + ' ms' : ''}</div>`;
+function chip(t, on) { const c = $('status'); c.textContent = t; c.classList.toggle('on', !!on); }
+const g1 = (x) => Math.round(x * 10) / 10;
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 // ---- UI -----------------------------------------------------------------------
@@ -77,11 +79,11 @@ function render() {
   const today = entries.filter((e) => e.day === dayKey());
   const t = totals(today);
   const pct = Math.min(100, Math.round((t.protein / goal) * 100));
-  $('today').innerHTML = `<b>${t.protein} g</b> protein of ${goal} g · ${t.kcal} kcal<div class="bar"><i style="width:${pct}%"></i></div>`;
+  $('today').innerHTML = `<div class="big">${g1(t.protein)}<small> / ${goal} g protein</small></div><div class="bar"><i style="width:${pct}%"></i></div><div class="sub"><span>${t.kcal} kcal</span><span>${Math.max(0, g1(goal - t.protein))} g to go</span></div>`;
   $('log').innerHTML = today.slice().reverse().map((e) =>
-    `<li>${badge(e.source)} ${e.items.map((i) => `${esc(i.name)} ×${i.qty} (${i.protein_g} g)`).join(', ')}</li>`).join('');
+    `<li><span><i class="dot ${e.source}"></i>${e.items.map((i) => esc(i.name)).join(', ')}</span><b>${g1(e.items.reduce((a, i) => a + (+i.protein_g || 0), 0))} g</b></li>`).join('');
   const n = (s) => entries.filter((e) => e.source === s).length;
-  $('where').textContent = `${n('ON_DEVICE')} meals read on-device · ${n('IN_CLOUD')} in cloud`;
+  $('where').textContent = `${n('ON_DEVICE')} on-device · ${n('IN_CLOUD')} cloud`;
 }
 
 const MOCK_MEAL = JSON.stringify({ items: [
@@ -93,7 +95,7 @@ $('mealForm').addEventListener('submit', async (ev) => {
   const text = $('meal').value.trim();
   if (!text) return;
   const btn = ev.submitter; btn.disabled = true;
-  const out = $('mealOut'); out.hidden = false; out.textContent = 'Reading…';
+  const out = $('mealOut'); out.hidden = false; out.textContent = '…';
   try {
     const goal = +$('goal').value || 120;
     const eaten = totals(entries.filter((e) => e.day === dayKey())).protein;
@@ -101,26 +103,26 @@ $('mealForm').addEventListener('submit', async (ev) => {
     const m = parseMeal(r.text);
     entries.push({ day: dayKey(), items: m.items, source: r.source });
     save(entries);
-    out.innerHTML = `${badge(r.source, r.ms)}<br>${m.items.map((i) => `${esc(i.name)} ×${i.qty}: ${i.protein_g} g protein, ${i.kcal} kcal`).join('<br>')}<br><i>${esc(m.tip)}</i>`;
+    out.innerHTML = `${badge(r.source, r.ms)}<ul class="rows">${m.items.map((i) => `<li><span>${esc(i.name)}${i.qty > 1 ? ' ×' + i.qty : ''}</span><b>${g1(i.protein_g)} g</b></li>`).join('')}</ul><div class="tip">${esc(m.tip)}</div>`;
     $('meal').value = '';
     render();
-  } catch (e) { out.textContent = 'Could not read that meal: ' + e.message; }
+  } catch (e) { out.textContent = 'Could not read that. ' + e.message; }
   btn.disabled = false;
 });
 
 $('review').addEventListener('click', async () => {
   const out = $('reviewOut'); out.hidden = false;
   const week = weekPayload(entries);
-  if (!week.length) { out.textContent = 'Log a few meals first.'; return; }
-  $('review').disabled = true; out.textContent = 'Asking the cloud…';
+  if (!week.length) { out.textContent = 'Log a meal first.'; return; }
+  $('review').disabled = true; out.textContent = '…';
   try {
     const r = await run(reviewModel, reviewPrompt(week, +$('goal').value || 120),
       `Demo review: ${week.length} day(s) logged. Eggs gave the most protein. Try Greek yogurt at breakfast.`);
-    out.innerHTML = `${badge(r.source, r.ms)}<br>${esc(r.text)}`;
+    out.innerHTML = badge(r.source, r.ms) + esc(r.text).replace(/\*\*/g, '').split(/\n+/).filter((l) => l.trim()).map((l) => `<p>${l.replace(/^\s*[*-]\s+/, '')}</p>`).join('');
   } catch (e) { out.textContent = 'Review failed: ' + e.message; }
   $('review').disabled = false;
 });
 
 $('goal').addEventListener('change', render);
 render();
-initAI().catch((e) => { $('status').textContent = 'AI setup failed: ' + e.message; });
+initAI().catch(() => chip('Offline'));

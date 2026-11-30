@@ -3,48 +3,35 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Pocket Plate — private meal log with hybrid AI</title>
+<title>Pocket Plate</title>
 <link rel="stylesheet" href="./style.css">
 </head>
 <body>
-<header>
+<header class="top">
   <h1>Pocket Plate</h1>
-  <p class="tag">Log a meal in plain words. Your phone-sized AI reads it <b>on your device</b> when it can, and the cloud only when it must.</p>
-  <div id="status" class="status">Checking AI…</div>
-  <button id="prepare" hidden>Download on-device model</button>
+  <span id="status" class="chip">…</span>
+  <button id="prepare" class="ghost" hidden>Get on-device model</button>
 </header>
 
 <main>
-  <section class="card">
-    <h2>Log a meal</h2>
-    <form id="mealForm">
-      <textarea id="meal" rows="3" placeholder="e.g. 2 boiled eggs, a banana and a chicken breast salad" required></textarea>
-      <div class="row">
-        <input id="goal" type="number" min="20" max="300" value="120" aria-label="Daily protein goal (g)">
-        <label for="goal">g protein / day goal</label>
-        <button type="submit">Read meal</button>
-      </div>
-    </form>
-    <div id="mealOut" class="out" hidden></div>
-  </section>
-
-  <section class="card">
-    <h2>Today</h2>
+  <section class="today">
     <div id="today"></div>
-    <ul id="log"></ul>
+    <label class="goal">Goal <input id="goal" type="number" min="20" max="300" value="120" aria-label="Daily protein goal (g)"> g</label>
   </section>
 
-  <section class="card">
-    <h2>Weekly review</h2>
-    <p class="hint">A week of meals is too long for the on-device model and needs reasoning across days, so this one goes to the cloud. Only the item names and numbers are sent — no notes, no times.</p>
-    <button id="review">Review my week</button>
-    <div id="reviewOut" class="out" hidden></div>
-  </section>
+  <form id="mealForm" class="ask">
+    <input id="meal" placeholder="What did you eat?" autocomplete="off" required>
+    <button type="submit">Log</button>
+  </form>
+  <div id="mealOut" class="out" hidden></div>
+
+  <ul id="log"></ul>
+
+  <button id="review" class="ghost wide">Weekly review</button>
+  <div id="reviewOut" class="out" hidden></div>
 </main>
 
-<footer>
-  <span id="where"></span> · Data stays in this browser (localStorage). <a href="https://github.com/" id="repo">Source</a>
-</footer>
+<footer><span id="where"></span> · <a href="https://github.com/dietnewbi/pocket-plate" id="repo">Source</a></footer>
 <script type="module" src="./app.js"></script>
 </body>
 </html>
