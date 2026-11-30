@@ -1,15 +1,18 @@
 # Pocket Plate
 
-A private meal log for people who track protein. Type what you ate in plain words; Gemini Nano reads it **on your device** through Firebase AI Logic hybrid inference, so everyday meal notes never leave the browser. When the on-device model is missing (other browsers, phones without Nano, model not downloaded yet) the same call falls back to Gemini in the cloud. The weekly review — seven days of meals, reasoning across days — always runs in the cloud, and only item names and numbers are sent.
+Know how much protein you ate without logging anything. Snap (or paste) the receipt from the restaurant, café or convenience store — Pocket Plate reads the items and estimates protein and kcal. You type nothing.
+
+Receipts are private: card digits, the shop, the time. So the photo is read by Gemini Nano **on your device** through Firebase AI Logic hybrid inference. Only when the on-device read is unsure does anything go to the cloud — and then it is just the item names, never the photo, shop or date. Each receipt line says exactly what left the device.
 
 ## How it uses hybrid inference
 
-| Task | Mode | Why |
+| Step | Mode | What leaves the device |
 | --- | --- | --- |
-| Read one meal → items, protein, kcal, tip (structured JSON) | `InferenceMode.PREFER_ON_DEVICE` | short, private, frequent; works offline once the model is downloaded |
-| Weekly review | `InferenceMode.ONLY_IN_CLOUD` | longer context, cross-day reasoning |
+| Read the receipt photo → shop, date, items, protein, kcal, confidence | `InferenceMode.PREFER_ON_DEVICE` (image + text in, JSON schema out) | nothing (on-device) · the photo, if this browser has no on-device model |
+| Re-estimate when the device read is unsure (confidence < 0.6) | `InferenceMode.ONLY_IN_CLOUD` | item names and counts only |
+| Weekly review | `InferenceMode.ONLY_IN_CLOUD` | a week of item names and numbers |
 
-Every answer shows a badge from `response.inferenceSource` (on-device / cloud) and the latency, and the footer counts how many meals were read on-device.
+The decision is made in the app from the on-device answer (`needsCloud` in `logic.js`), not left to the default fallback. Every result shows where it ran (`response.inferenceSource`) and the latency.
 
 ## Run
 
