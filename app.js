@@ -1,6 +1,6 @@
 import { firebaseConfig, CLOUD_MODEL } from './config.js';
 import { RECEIPT_SCHEMA, receiptPrompt, parseReceipt, needsCloud, namesOnly, estimatePrompt, parseMeal,
-  leftLabel, dayKey, totals, weekPayload, reviewPrompt } from './logic.js';
+  leftLabel, tipLine, money, dayKey, totals, weekPayload, reviewPrompt } from './logic.js';
 
 const SDK = 'https://www.gstatic.com/firebasejs/13.4.0';
 const $ = (id) => document.getElementById(id);
@@ -27,7 +27,8 @@ async function initAI() {
   const g = ai.getAI(app, { backend: new ai.GoogleAIBackend() });
   const S = ai.Schema; // cloud wants the SDK Schema; on-device takes plain JSON Schema (RECEIPT_SCHEMA)
   const item = S.object({ properties: { name: S.string(), qty: S.number(), protein_g: S.number(), kcal: S.number() } });
-  const receiptCloud = S.object({ properties: { store: S.string(), date: S.string(), items: S.array({ items: item }), confidence: S.number() } });
+  const pricedItem = S.object({ properties: { name: S.string(), qty: S.number(), price: S.number(), protein_g: S.number(), kcal: S.number() } });
+  const receiptCloud = S.object({ properties: { store: S.string(), date: S.string(), currency: S.string(), subtotal: S.number(), tip: S.number(), items: S.array({ items: pricedItem }), confidence: S.number() } });
   const mealCloud = S.object({ properties: { items: S.array({ items: item }), tip: S.string() } });
   readModel = ai.getGenerativeModel(g, {
     mode: ai.InferenceMode.PREFER_ON_DEVICE,
@@ -78,6 +79,7 @@ function chip(t, on) { const c = $('status'); c.textContent = t; c.classList.tog
 const g1 = (x) => Math.round(x * 10) / 10;
 const sum = (items, k) => items.reduce((a, i) => a + (+i[k] || 0), 0);
 const shortDay = (d) => (d === dayKey() ? 'Today' : new Date(d + 'T12:00:00').toLocaleDateString('en', { month: 'short', day: 'numeric' }));
+const tipTag = (e) => (e.tip > 0 ? 'tip ' + money(e.tip, e.currency) + ' · ' : '');
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 // ---- UI -----------------------------------------------------------------------
@@ -89,13 +91,14 @@ function render() {
   $('today').innerHTML = `<div class="big">${g1(t.protein)}<small> / ${goal} g protein</small></div><div class="bar"><i style="width:${pct}%"></i></div><div class="sub"><span>${t.kcal} kcal</span><span>${Math.max(0, g1(goal - t.protein))} g to go</span></div>`;
   const recent = entries.slice().sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 12);
   $('log').innerHTML = recent.map((e) =>
-    `<li><span><i class="dot ${e.source}"></i>${esc(e.store || 'Meal')}<em>${esc(e.items.map((i) => i.name).join(', '))}</em></span><b>${g1(sum(e.items, 'protein_g'))} g<small>${shortDay(e.day)}</small></b></li>`).join('');
+    `<li><span><i class="dot ${e.source}"></i>${esc(e.store || 'Meal')}<em>${esc(e.items.map((i) => i.name).join(', '))}</em></span><b>${g1(sum(e.items, 'protein_g'))} g<small>${tipTag(e)}${shortDay(e.day)}</small></b></li>`).join('');
   const n = (s) => entries.filter((e) => e.source === s).length;
   $('where').textContent = `${n('ON_DEVICE')} on-device · ${n('IN_CLOUD')} cloud`;
 }
 
-const MOCK_RECEIPT = JSON.stringify({ store: 'Kimbap Heaven', date: dayKey(), confidence: 0.82, items: [
-  { name: 'tuna kimbap', qty: 1, protein_g: 11, kcal: 420 }, { name: 'ramyeon', qty: 1, protein_g: 10, kcal: 500 }] });
+const MOCK_RECEIPT = JSON.stringify({ store: "Rosie's Diner", date: dayKey(), currency: '$', subtotal: 26, tip: 6, confidence: 0.82, items: [
+  { name: 'cheeseburger', qty: 1, price: 16, protein_g: 30, kcal: 780 }, { name: 'fries', qty: 1, price: 6, protein_g: 4, kcal: 365 },
+  { name: 'soda', qty: 1, price: 4, protein_g: 0, kcal: 150 }] });
 
 const toPart = (file) => new Promise((ok, no) => {
   const r = new FileReader();
@@ -114,14 +117,17 @@ async function addReceipt(file) {
     if (!rec.items.length) { out.textContent = 'No food on that receipt.'; return; }
     if (needsCloud(rec, r.source)) {
       const e = await run(estModel, estimatePrompt(namesOnly(rec.items)), '');
-      rec = { ...rec, items: parseMeal(e.text).items }; escalated = true; ms += e.ms || 0;
+      const est = parseMeal(e.text).items;   // prices stay from the device read — they never left
+      rec = { ...rec, items: est.map((i, k) => ({ ...i, price: (rec.items[k] || {}).price || 0 })) }; escalated = true; ms += e.ms || 0;
     }
     const left = leftLabel(r.source, escalated, rec.items.length);
     const day = rec.date && rec.date <= dayKey() ? rec.date : dayKey();
-    entries.push({ day, at: Date.now(), store: rec.store, items: rec.items, source: r.source, left });
+    entries.push({ day, at: Date.now(), store: rec.store, currency: rec.currency, tip: rec.tip, items: rec.items, source: r.source, left });
+    const kick = tipLine(rec);
     save(entries);
     out.innerHTML = `<div class="src"><i class="dot ${r.source}"></i>${esc(rec.store || 'Receipt')}${ms ? ' · ' + ms + ' ms' : ''}</div>`
       + `<ul class="rows">${rec.items.map((i) => `<li><span>${esc(i.name)}${i.qty > 1 ? ' ×' + i.qty : ''}</span><b>${g1(i.protein_g)} g</b></li>`).join('')}</ul>`
+      + (kick ? `<div class="kick">${esc(kick)}</div>` : '')
       + `<div class="tip">${esc(left)}</div>`;
     render();
   } catch (e) { console.error(e); out.textContent = "Couldn't read that receipt. Try again."; }

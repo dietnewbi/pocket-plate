@@ -50,3 +50,17 @@ test('receipt: only unsure on-device reads go to the cloud, and only names leave
   assert.equal(leftLabel('ON_DEVICE', true, 2), '2 item names sent to the cloud');
   assert.match(leftLabel('IN_CLOUD', false, 1), /photo read in the cloud/);
 });
+
+import { tipLine, money } from './logic.js';
+test('kick: tip vs protein — printed tip, missing tip (18%), no-tip currency', () => {
+  const items = [{ name: 'cheeseburger', protein_g: 30, price: 16 }, { name: 'fries', protein_g: 4, price: 6 }, { name: 'soda', protein_g: 0, price: 4 }];
+  assert.equal(tipLine({ items, currency: '$', tip: 6, subtotal: 26 }), 'Tip $6 = $0.18 per gram of protein (34 g).');
+  assert.equal(tipLine({ items, currency: '$', tip: 0, subtotal: 0 }), 'An 18% tip would be $4.68, $0.14 for every gram of protein.');
+  assert.equal(tipLine({ items, currency: '₩', tip: 0 }), 'No tip here. 34 g of protein, ₩0 in tips.');
+  assert.equal(tipLine({ items: [{ name: 'soda', protein_g: 0, price: 4 }], currency: '$', tip: 2 }), '$2 tip for 0 g of protein.');
+  assert.equal(money(1234.4, '$'), '$1,234');
+});
+test('receipt: tip, subtotal and currency are kept', () => {
+  const r = parseReceipt('{"store":"s","currency":"$","subtotal":26,"tip":6,"items":[{"name":"soda","qty":1,"price":4,"protein_g":0,"kcal":140}],"confidence":0.9}');
+  assert.equal(r.currency, '$'); assert.equal(r.tip, 6); assert.equal(r.subtotal, 26); assert.equal(r.items[0].price, 4);
+});

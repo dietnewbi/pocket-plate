@@ -48,3 +48,4 @@ button:disabled { opacity: .4; cursor: default; }
 
 footer { padding: 32px 20px 40px; font-size: 13px; color: var(--mute); }
 footer a { color: var(--mute); }
+.kick { margin-top: 8px; padding: 8px 12px; border-radius: 12px; background: rgba(229,72,77,.08); color: var(--ac); font-size: 14px; font-weight: 600; }

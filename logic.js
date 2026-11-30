@@ -70,9 +70,12 @@ export const RECEIPT_SCHEMA = {
   properties: {
     store: { type: 'string' },
     date: { type: 'string' },
+    currency: { type: 'string' },
+    subtotal: { type: 'number' },
+    tip: { type: 'number' },
     items: { type: 'array', items: { type: 'object', properties: {
-      name: { type: 'string' }, qty: { type: 'number' }, protein_g: { type: 'number' }, kcal: { type: 'number' } },
-      required: ['name', 'qty', 'protein_g', 'kcal'] } },
+      name: { type: 'string' }, qty: { type: 'number' }, price: { type: 'number' }, protein_g: { type: 'number' }, kcal: { type: 'number' } },
+      required: ['name', 'qty', 'price', 'protein_g', 'kcal'] } },
     confidence: { type: 'number' },
   },
   required: ['store', 'items', 'confidence'],
@@ -82,7 +85,9 @@ export function receiptPrompt() {
   return [
     'This is a photo of a food receipt (restaurant, cafe, convenience store or grocery), in any language.',
     'List only the food and drink items that were bought: name in English (short), quantity, and typical protein (g) and kcal for that portion.',
-    'Skip prices, totals, tax, card numbers, discounts and non-food lines.',
+    'price = the line price as printed (number only, for that line). currency = the currency symbol or code printed (e.g. ₩, $, €), "" if none.',
+    'subtotal = food subtotal before tax and tip (number, 0 if not printed). tip = tip or gratuity amount if printed or handwritten (number), else 0.',
+    'Skip totals, tax, card numbers, discounts and non-food lines.',
     'store = shop name as printed. date = purchase date as YYYY-MM-DD if printed, else "".',
     'confidence = 0..1, how sure you are about the items AND their portions together.',
     'Answer only with JSON matching the schema.',
@@ -94,9 +99,11 @@ export function parseReceipt(raw) {
   const j = JSON.parse(s);
   if (!Array.isArray(j.items)) throw new Error('no items');
   const { items } = parseMeal(JSON.stringify({ items: j.items, tip: '' }));
+  j.items.filter((x) => x && x.name).slice(0, 20).forEach((x, k) => { const p = +x.price; items[k].price = Number.isFinite(p) && p > 0 ? p : 0; });
   const date = /^\d{4}-\d{2}-\d{2}$/.test(String(j.date || '')) ? j.date : '';
   const c = +j.confidence;
-  return { store: String(j.store || '').slice(0, 40), date, items, confidence: Number.isFinite(c) ? Math.max(0, Math.min(1, c)) : 0 };
+  const pos = (v) => (Number.isFinite(+v) && +v > 0 ? +v : 0);
+  return { store: String(j.store || '').slice(0, 40), date, currency: String(j.currency || '').slice(0, 4), subtotal: pos(j.subtotal), tip: pos(j.tip), items, confidence: Number.isFinite(c) ? Math.max(0, Math.min(1, c)) : 0 };
 }
 
 // The only thing that may leave the device when the on-device read is unsure: item names and counts.
@@ -116,4 +123,27 @@ export function leftLabel(source, escalated, n) {
   if (source === 'MOCK') return 'demo';
   if (source !== 'ON_DEVICE') return 'photo read in the cloud (no on-device model)';
   return escalated ? `${n} item name${n === 1 ? '' : 's'} sent to the cloud` : 'nothing left this device';
+}
+
+// ---- The kick: tip vs protein (11-30) — abroad, the tip is the part that stings. Prices never leave the device.
+export const DEFAULT_TIP = 0.18;              // a common US restaurant default, used only when no tip is printed
+const NO_TIP = /^(₩|KRW|원|¥|JPY|円)$/i;        // currencies where tipping is not a thing
+
+export function money(v, cur) {
+  if (!Number.isFinite(v)) return '';
+  const n = v >= 100 ? Math.round(v).toLocaleString('en') : (Math.round(v * 100) / 100).toFixed(2).replace(/.00$/, '');
+  return (cur || '') + n;
+}
+
+// One line, a little cheeky. Deterministic — no model call, no tokens.
+export function tipLine(rec) {
+  const g = Math.round(rec.items.reduce((a, i) => a + (+i.protein_g || 0), 0));
+  const cur = rec.currency || '';
+  if (NO_TIP.test(cur)) return `No tip here. ${g} g of protein, ${cur}0 in tips.`;
+  if (!g) return rec.tip > 0 ? `${money(rec.tip, cur)} tip for 0 g of protein.` : '';
+  if (rec.tip > 0) return `Tip ${money(rec.tip, cur)} = ${money(rec.tip / g, cur)} per gram of protein (${g} g).`;
+  const base = rec.subtotal || rec.items.reduce((a, i) => a + (+i.price || 0), 0);
+  if (!base) return '';
+  const t = base * DEFAULT_TIP;
+  return `An ${Math.round(DEFAULT_TIP * 100)}% tip would be ${money(t, cur)}, ${money(t / g, cur)} for every gram of protein.`;
 }
