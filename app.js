@@ -106,11 +106,20 @@ const toPart = (file) => new Promise((ok, no) => {
   r.onerror = () => no(r.error); r.readAsDataURL(file);
 });
 
-// A receipt photo is the whole input: read on the device; if unsure, only item names go to the cloud.
-async function addReceipt(file) {
-  if (!file || !/^image\//.test(file.type)) return;
-  const out = $('mealOut'); out.hidden = false; out.innerHTML = '<div class="src">Reading receipt…</div>';
+// One or more receipt photos (pick, paste or drop): read one after another, one result card each.
+async function addReceipts(files) {
+  const imgs = [...(files || [])].filter((f) => f && /^image\//.test(f.type));
+  if (!imgs.length) return;
+  const out = $('mealOut'); out.hidden = false; out.innerHTML = '';
   $('pick').classList.add('busy');
+  try { for (const f of imgs) await addReceipt(f, out); }
+  finally { $('pick').classList.remove('busy'); $('file').value = ''; }
+}
+
+// A receipt photo is the whole input: read on the device; if unsure, only item names go to the cloud.
+async function addReceipt(file, list) {
+  const out = document.createElement('div'); out.className = 'card'; out.innerHTML = '<div class="src">Reading receipt…</div>';
+  list.appendChild(out);
   try {
     const r = await run(readModel, [receiptPrompt(), await toPart(file)], MOCK_RECEIPT);
     let rec = parseReceipt(r.text), escalated = false, ms = r.ms || 0;
@@ -125,7 +134,6 @@ async function addReceipt(file) {
     entries.push({ day, at: Date.now(), store: rec.store, currency: rec.currency, tip: rec.tip, items: rec.items, source: r.source, left });
     const kick = tipLine(rec), stamp = verdict(rec);
     entries[entries.length - 1].verdict = stamp; save(entries);
-    save(entries);
     out.innerHTML = `<div class="src"><i class="dot ${r.source}"></i>${esc(rec.store || 'Receipt')}${ms ? ' · ' + ms + ' ms' : ''}</div>`
       + `<ul class="rows">${rec.items.map((i) => `<li><span>${esc(i.name)}${i.qty > 1 ? ' ×' + i.qty : ''}</span><b>${g1(i.protein_g)} g</b></li>`).join('')}</ul>`
       + (stamp ? `<div class="stamp ${stamp}">${stamp}</div>` : '')
@@ -133,16 +141,15 @@ async function addReceipt(file) {
       + `<div class="tip">${esc(left)}</div>`;
     render();
   } catch (e) { console.error(e); out.textContent = "Couldn't read that receipt. Try again."; }
-  finally { $('pick').classList.remove('busy'); $('file').value = ''; }
 }
 
-$('file').addEventListener('change', (ev) => addReceipt(ev.target.files[0]));
-document.addEventListener('paste', (ev) => {   // a screenshot of a card or delivery receipt
-  const f = [...(ev.clipboardData?.files || [])].find((x) => /^image\//.test(x.type));
-  if (f) { ev.preventDefault(); addReceipt(f); }
+$('file').addEventListener('change', (ev) => addReceipts(ev.target.files));
+document.addEventListener('paste', (ev) => {   // screenshots of card or delivery receipts
+  const fs = [...(ev.clipboardData?.files || [])].filter((x) => /^image\//.test(x.type));
+  if (fs.length) { ev.preventDefault(); addReceipts(fs); }
 });
 document.addEventListener('dragover', (ev) => ev.preventDefault());
-document.addEventListener('drop', (ev) => { ev.preventDefault(); addReceipt([...ev.dataTransfer.files].find((x) => /^image\//.test(x.type))); });
+document.addEventListener('drop', (ev) => { ev.preventDefault(); addReceipts(ev.dataTransfer.files); });
 
 $('review').addEventListener('click', async () => {
   const out = $('reviewOut'); out.hidden = false;

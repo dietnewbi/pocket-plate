@@ -56,3 +56,7 @@ footer a { color: var(--mute); }
 .stamp.OVERTIPPED { color: var(--ac); } .stamp.APPROVED { color: #2f7d5b; }
 @keyframes thump { from { transform: rotate(-12deg) scale(2.2); opacity: 0; } to { transform: rotate(-12deg) scale(1); opacity: .9; } }
 .mini { font-style: normal; font-weight: 800; color: var(--ac); margin-right: 6px; letter-spacing: .04em; }
+/* 11-30: several receipts at once — #mealOut holds one card per receipt */
+#mealOut { background: none; padding: 0; }
+.card { position: relative; margin-top: 12px; padding: 12px 16px; border-radius: 16px; background: var(--surf); font-size: 15px; overflow-wrap: anywhere; }
+.card .tip { color: var(--mute); margin-top: 4px; }

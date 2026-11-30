@@ -127,7 +127,7 @@ export function leftLabel(source, escalated, n) {
 
 // ---- The kick: tip vs protein (11-30) — abroad, the tip is the part that stings. Prices never leave the device.
 export const DEFAULT_TIP = 0.18;              // a common US restaurant default, used only when no tip is printed
-const NO_TIP = /^(₩|KRW|원|¥|JPY|円)$/i;        // currencies where tipping is not a thing
+// 11-30 «무조건 외국식당이라고 가정»: every receipt is judged as if tipping is expected — no currency exception.
 
 export function money(v, cur) {
   if (!Number.isFinite(v)) return '';
@@ -142,7 +142,6 @@ export const BFT = 'Bang for the Tip';
 export function bangForTheTip(rec) {
   const g = rec.items.reduce((a, i) => a + (+i.protein_g || 0), 0);
   const cur = rec.currency || '';
-  if (NO_TIP.test(cur)) return { kind: 'none', g, cur };
   let tip = rec.tip > 0 ? rec.tip : 0, assumed = false;
   if (!tip) {
     const base = rec.subtotal || rec.items.reduce((a, i) => a + (+i.price || 0), 0);
@@ -157,7 +156,6 @@ export function tipLine(rec) {
   const b = bangForTheTip(rec);
   if (!b) return '';
   const g = Math.round(b.g);
-  if (b.kind === 'none') return `${BFT}: off the charts. No tip here, ${g} g of protein.`;
   const per = Math.round(b.perUnit * 10) / 10;
   const how = b.assumed ? `${Math.round(DEFAULT_TIP * 100)}% tip, ` : '';
   if (!g) return `${BFT}: 0 g per ${b.cur || ''}1. ${money(b.tip, b.cur)} ${b.assumed ? 'would go ' : ''}for a soda's worth of protein.`;
@@ -166,12 +164,11 @@ export function tipLine(rec) {
 
 // ---- The stamp (11-30): OVERTIPPED or APPROVED, like a rubber stamp on a form ------------------------------------
 // OVERTIPPED = the printed tip is over 22% of the food (US norm is 15–20%), or you tipped for 0 g of protein.
-// APPROVED = printed tip at or under 22%, or a no-tip currency.  No stamp when the tip was only assumed.
+// APPROVED = printed tip at or under 22%.  No stamp when the tip was only assumed (no tip printed).
 export const OVERTIP_RATE = 0.22;
 export function verdict(rec) {
   const b = bangForTheTip(rec);
   if (!b) return null;
-  if (b.kind === 'none') return 'APPROVED';
   if (b.assumed) return null;
   const base = rec.subtotal || rec.items.reduce((a, i) => a + (+i.price || 0), 0);
   if (b.g <= 0) return 'OVERTIPPED';

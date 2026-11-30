@@ -56,7 +56,7 @@ test('kick: Bang for the Tip — printed tip, 18% if none, no-tip currency, zero
   const items = [{ name: 'cheeseburger', protein_g: 30, price: 16 }, { name: 'fries', protein_g: 4, price: 6 }, { name: 'soda', protein_g: 0, price: 4 }];
   assert.equal(tipLine({ items, currency: '$', tip: 6, subtotal: 26 }), 'Bang for the Tip: 5.7 g of protein per $1 tipped ($6).');
   assert.equal(tipLine({ items, currency: '$', tip: 0, subtotal: 0 }), 'Bang for the Tip: 7.3 g of protein per $1 tipped (18% tip, $4.68).');
-  assert.equal(tipLine({ items, currency: '₩', tip: 0 }), 'Bang for the Tip: off the charts. No tip here, 34 g of protein.');
+  assert.equal(tipLine({ items, currency: '₩', tip: 0, subtotal: 26000 }), 'Bang for the Tip: 0 g of protein per ₩1 tipped (18% tip, ₩4,680).');   // no currency exception
   assert.equal(tipLine({ items: [{ name: 'soda', protein_g: 0, price: 4 }], currency: '$', tip: 2 }), "Bang for the Tip: 0 g per $1. $2 for a soda's worth of protein.");
   assert.equal(tipLine({ items: [{ name: 'x', protein_g: 3 }], currency: '$' }), '');
   assert.equal(money(1234.4, '$'), '$1,234');
@@ -72,6 +72,7 @@ test('stamp: OVERTIPPED over 22% or tip for zero protein · APPROVED otherwise �
   assert.equal(verdict({ items, currency: '$', tip: 6, subtotal: 26 }), 'OVERTIPPED');      // 23%
   assert.equal(verdict({ items, currency: '$', tip: 4.5, subtotal: 26 }), 'APPROVED');  // 17%
   assert.equal(verdict({ items, currency: '$', tip: 0, subtotal: 26 }), null);          // assumed 18%
-  assert.equal(verdict({ items, currency: '₩', tip: 0 }), 'APPROVED');
+  assert.equal(verdict({ items, currency: '£', tip: 2, subtotal: 14.5 }), 'APPROVED');   // 13.8%
+  assert.equal(verdict({ items, currency: '₩', tip: 0, subtotal: 26000 }), null);         // tip assumed → no stamp
   assert.equal(verdict({ items: [{ name: 'soda', protein_g: 0, price: 4 }], currency: '$', tip: 1 }), 'OVERTIPPED');
 });
