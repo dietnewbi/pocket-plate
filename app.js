@@ -106,7 +106,7 @@ $('mealForm').addEventListener('submit', async (ev) => {
     out.innerHTML = `${badge(r.source, r.ms)}<ul class="rows">${m.items.map((i) => `<li><span>${esc(i.name)}${i.qty > 1 ? ' ×' + i.qty : ''}</span><b>${g1(i.protein_g)} g</b></li>`).join('')}</ul><div class="tip">${esc(m.tip)}</div>`;
     $('meal').value = '';
     render();
-  } catch (e) { out.textContent = 'Could not read that. ' + e.message; }
+  } catch (e) { console.error(e); out.textContent = "Couldn't reach the AI. Try again."; }
   btn.disabled = false;
 });
 
@@ -119,7 +119,7 @@ $('review').addEventListener('click', async () => {
     const r = await run(reviewModel, reviewPrompt(week, +$('goal').value || 120),
       `Demo review: ${week.length} day(s) logged. Eggs gave the most protein. Try Greek yogurt at breakfast.`);
     out.innerHTML = badge(r.source, r.ms) + esc(r.text).replace(/\*\*/g, '').split(/\n+/).filter((l) => l.trim()).map((l) => `<p>${l.replace(/^\s*[*-]\s+/, '')}</p>`).join('');
-  } catch (e) { out.textContent = 'Review failed: ' + e.message; }
+  } catch (e) { console.error(e); out.textContent = "Couldn't reach the AI. Try again."; }
   $('review').disabled = false;
 });
 
