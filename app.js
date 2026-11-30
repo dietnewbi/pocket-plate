@@ -1,6 +1,6 @@
 import { firebaseConfig, CLOUD_MODEL } from './config.js';
 import { RECEIPT_SCHEMA, receiptPrompt, parseReceipt, needsCloud, namesOnly, estimatePrompt, parseMeal,
-  leftLabel, tipLine, money, dayKey, totals, weekPayload, reviewPrompt } from './logic.js';
+  leftLabel, tipLine, verdict, money, dayKey, totals, weekPayload, reviewPrompt } from './logic.js';
 
 const SDK = 'https://www.gstatic.com/firebasejs/13.4.0';
 const $ = (id) => document.getElementById(id);
@@ -79,7 +79,7 @@ function chip(t, on) { const c = $('status'); c.textContent = t; c.classList.tog
 const g1 = (x) => Math.round(x * 10) / 10;
 const sum = (items, k) => items.reduce((a, i) => a + (+i[k] || 0), 0);
 const shortDay = (d) => (d === dayKey() ? 'Today' : new Date(d + 'T12:00:00').toLocaleDateString('en', { month: 'short', day: 'numeric' }));
-const tipTag = (e) => (e.tip > 0 ? 'tip ' + money(e.tip, e.currency) + ' · ' : '');
+const tipTag = (e) => (e.verdict === 'OVERTIPPED' ? '<i class="mini">OVERTIPPED</i>' : '') + (e.tip > 0 ? 'tip ' + money(e.tip, e.currency) + ' · ' : '');
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 // ---- UI -----------------------------------------------------------------------
@@ -123,10 +123,12 @@ async function addReceipt(file) {
     const left = leftLabel(r.source, escalated, rec.items.length);
     const day = rec.date && rec.date <= dayKey() ? rec.date : dayKey();
     entries.push({ day, at: Date.now(), store: rec.store, currency: rec.currency, tip: rec.tip, items: rec.items, source: r.source, left });
-    const kick = tipLine(rec);
+    const kick = tipLine(rec), stamp = verdict(rec);
+    entries[entries.length - 1].verdict = stamp; save(entries);
     save(entries);
     out.innerHTML = `<div class="src"><i class="dot ${r.source}"></i>${esc(rec.store || 'Receipt')}${ms ? ' · ' + ms + ' ms' : ''}</div>`
       + `<ul class="rows">${rec.items.map((i) => `<li><span>${esc(i.name)}${i.qty > 1 ? ' ×' + i.qty : ''}</span><b>${g1(i.protein_g)} g</b></li>`).join('')}</ul>`
+      + (stamp ? `<div class="stamp ${stamp}">${stamp}</div>` : '')
       + (kick ? `<div class="kick">${esc(kick)}</div>` : '')
       + `<div class="tip">${esc(left)}</div>`;
     render();

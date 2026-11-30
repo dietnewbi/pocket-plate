@@ -49,3 +49,10 @@ button:disabled { opacity: .4; cursor: default; }
 footer { padding: 32px 20px 40px; font-size: 13px; color: var(--mute); }
 footer a { color: var(--mute); }
 .kick { margin-top: 8px; padding: 8px 12px; border-radius: 12px; background: rgba(229,72,77,.08); color: var(--ac); font-size: 14px; font-weight: 600; }
+.out { position: relative; }
+.stamp { position: absolute; top: 14px; right: 14px; padding: 4px 12px; border: 3px solid currentColor; border-radius: 8px;
+  font: 800 20px/1.1 "Courier New", ui-monospace, monospace; letter-spacing: .08em; transform: rotate(-12deg); opacity: .9;
+  animation: thump .35s cubic-bezier(.2, 1.6, .4, 1) both; pointer-events: none; }
+.stamp.OVERTIPPED { color: var(--ac); } .stamp.APPROVED { color: #2f7d5b; }
+@keyframes thump { from { transform: rotate(-12deg) scale(2.2); opacity: 0; } to { transform: rotate(-12deg) scale(1); opacity: .9; } }
+.mini { font-style: normal; font-weight: 800; color: var(--ac); margin-right: 6px; letter-spacing: .04em; }

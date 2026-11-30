@@ -136,14 +136,45 @@ export function money(v, cur) {
 }
 
 // One line, a little cheeky. Deterministic — no model call, no tokens.
-export function tipLine(rec) {
-  const g = Math.round(rec.items.reduce((a, i) => a + (+i.protein_g || 0), 0));
+// "Bang for the Tip" (11-30): "bang for the buck" with the tip — grams of protein you ate per 1 unit of tip.
+//   Higher reads as "ate well", not "tipped less".
+export const BFT = 'Bang for the Tip';
+export function bangForTheTip(rec) {
+  const g = rec.items.reduce((a, i) => a + (+i.protein_g || 0), 0);
   const cur = rec.currency || '';
-  if (NO_TIP.test(cur)) return `No tip here. ${g} g of protein, ${cur}0 in tips.`;
-  if (!g) return rec.tip > 0 ? `${money(rec.tip, cur)} tip for 0 g of protein.` : '';
-  if (rec.tip > 0) return `Tip ${money(rec.tip, cur)} = ${money(rec.tip / g, cur)} per gram of protein (${g} g).`;
+  if (NO_TIP.test(cur)) return { kind: 'none', g, cur };
+  let tip = rec.tip > 0 ? rec.tip : 0, assumed = false;
+  if (!tip) {
+    const base = rec.subtotal || rec.items.reduce((a, i) => a + (+i.price || 0), 0);
+    if (!base) return null;
+    tip = base * DEFAULT_TIP; assumed = true;
+  }
+  return { kind: 'tip', g, cur, tip, assumed, perUnit: g / tip };
+}
+
+// One line, a little cheeky. Deterministic — no model call, no tokens.
+export function tipLine(rec) {
+  const b = bangForTheTip(rec);
+  if (!b) return '';
+  const g = Math.round(b.g);
+  if (b.kind === 'none') return `${BFT}: off the charts. No tip here, ${g} g of protein.`;
+  const per = Math.round(b.perUnit * 10) / 10;
+  const how = b.assumed ? `${Math.round(DEFAULT_TIP * 100)}% tip, ` : '';
+  if (!g) return `${BFT}: 0 g per ${b.cur || ''}1. ${money(b.tip, b.cur)} ${b.assumed ? 'would go ' : ''}for a soda's worth of protein.`;
+  return `${BFT}: ${per} g of protein per ${b.cur || ''}1 tipped (${how}${money(b.tip, b.cur)}).`;
+}
+
+// ---- The stamp (11-30): OVERTIPPED or APPROVED, like a rubber stamp on a form ------------------------------------
+// OVERTIPPED = the printed tip is over 22% of the food (US norm is 15–20%), or you tipped for 0 g of protein.
+// APPROVED = printed tip at or under 22%, or a no-tip currency.  No stamp when the tip was only assumed.
+export const OVERTIP_RATE = 0.22;
+export function verdict(rec) {
+  const b = bangForTheTip(rec);
+  if (!b) return null;
+  if (b.kind === 'none') return 'APPROVED';
+  if (b.assumed) return null;
   const base = rec.subtotal || rec.items.reduce((a, i) => a + (+i.price || 0), 0);
-  if (!base) return '';
-  const t = base * DEFAULT_TIP;
-  return `An ${Math.round(DEFAULT_TIP * 100)}% tip would be ${money(t, cur)}, ${money(t / g, cur)} for every gram of protein.`;
+  if (b.g <= 0) return 'OVERTIPPED';
+  if (!base) return null;
+  return b.tip / base > OVERTIP_RATE ? 'OVERTIPPED' : 'APPROVED';
 }

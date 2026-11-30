@@ -14,6 +14,10 @@ Receipts are private: card digits, the shop, the time. So the photo is read by G
 
 The decision is made in the app from the on-device answer (`needsCloud` in `logic.js`), not left to the default fallback. Every result shows where it ran (`response.inferenceSource`) and the latency.
 
+## Bang for the Tip
+
+"Bang for the buck", but for the tip: grams of protein you ate per $1 you tipped. Every receipt gets one line — *Bang for the Tip: 5.7 g of protein per $1 tipped ($6).* No tip printed? It assumes 18%. Paying in ₩ or ¥? *Off the charts — no tip here.* Then a rubber stamp: **APPROVED**, or **OVERTIPPED** when the printed tip is over 22% of the food (or you tipped for zero protein). Both are computed on the device from the prices on the receipt (`tipLine`, `verdict` in `logic.js`); prices and tips never leave the device.
+
 ## Run
 
 1. Create a Firebase project, enable Firebase AI Logic (Gemini Developer API), add a Web app, and paste its config into `config.js`.
