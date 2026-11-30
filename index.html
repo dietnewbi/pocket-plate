@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pocket Plate — private meal log with hybrid AI</title>
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<header>
+  <h1>Pocket Plate</h1>
+  <p class="tag">Log a meal in plain words. Your phone-sized AI reads it <b>on your device</b> when it can, and the cloud only when it must.</p>
+  <div id="status" class="status">Checking AI…</div>
+  <button id="prepare" hidden>Download on-device model</button>
+</header>
+
+<main>
+  <section class="card">
+    <h2>Log a meal</h2>
+    <form id="mealForm">
+      <textarea id="meal" rows="3" placeholder="e.g. 2 boiled eggs, a banana and a chicken breast salad" required></textarea>
+      <div class="row">
+        <input id="goal" type="number" min="20" max="300" value="120" aria-label="Daily protein goal (g)">
+        <label for="goal">g protein / day goal</label>
+        <button type="submit">Read meal</button>
+      </div>
+    </form>
+    <div id="mealOut" class="out" hidden></div>
+  </section>
+
+  <section class="card">
+    <h2>Today</h2>
+    <div id="today"></div>
+    <ul id="log"></ul>
+  </section>
+
+  <section class="card">
+    <h2>Weekly review</h2>
+    <p class="hint">A week of meals is too long for the on-device model and needs reasoning across days, so this one goes to the cloud. Only the item names and numbers are sent — no notes, no times.</p>
+    <button id="review">Review my week</button>
+    <div id="reviewOut" class="out" hidden></div>
+  </section>
+</main>
+
+<footer>
+  <span id="where"></span> · Data stays in this browser (localStorage). <a href="https://github.com/" id="repo">Source</a>
+</footer>
+<script type="module" src="./app.js"></script>
+</body>
+</html>
