@@ -1,5 +1,6 @@
 import { firebaseConfig, CLOUD_MODEL } from './config.js';
-import { MEAL_SCHEMA, mealPrompt, parseMeal, dayKey, totals, weekPayload, reviewPrompt } from './logic.js';
+import { RECEIPT_SCHEMA, receiptPrompt, parseReceipt, needsCloud, namesOnly, estimatePrompt, parseMeal,
+  leftLabel, dayKey, totals, weekPayload, reviewPrompt } from './logic.js';
 
 const SDK = 'https://www.gstatic.com/firebasejs/13.4.0';
 const $ = (id) => document.getElementById(id);
@@ -9,8 +10,10 @@ const save = (e) => localStorage.setItem(STORE, JSON.stringify(e));
 let entries = load();
 
 // ---- AI engines -------------------------------------------------------------
-// mealModel: PREFER_ON_DEVICE (short, private, structured) · reviewModel: ONLY_IN_CLOUD (long, multi-day)
-let mealModel, reviewModel, mock = false;
+// readModel   PREFER_ON_DEVICE · image in: the receipt photo is read on the device (card digits, store and time stay here)
+// estModel    ONLY_IN_CLOUD    · text in: only item names + counts, and only when the device read was unsure
+// reviewModel ONLY_IN_CLOUD    · a week of item names and numbers
+let readModel, estModel, reviewModel, mock = false;
 
 async function initAI() {
   mock = !firebaseConfig || new URLSearchParams(location.search).has('mock');
@@ -22,25 +25,27 @@ async function initAI() {
   if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') self.FIREBASE_APPCHECK_DEBUG_TOKEN = true;
   initializeAppCheck(app, { provider: new ReCaptchaEnterpriseProvider(firebaseConfig.recaptchaKey || 'debug'), isTokenAutoRefreshEnabled: true });
   const g = ai.getAI(app, { backend: new ai.GoogleAIBackend() });
-  const S = ai.Schema; // cloud wants the SDK Schema; on-device takes plain JSON Schema (MEAL_SCHEMA)
-  const cloudSchema = S.object({ properties: {
-    items: S.array({ items: S.object({ properties: { name: S.string(), qty: S.number(), protein_g: S.number(), kcal: S.number() } }) }),
-    tip: S.string() } });
-  mealModel = ai.getGenerativeModel(g, {
+  const S = ai.Schema; // cloud wants the SDK Schema; on-device takes plain JSON Schema (RECEIPT_SCHEMA)
+  const item = S.object({ properties: { name: S.string(), qty: S.number(), protein_g: S.number(), kcal: S.number() } });
+  const receiptCloud = S.object({ properties: { store: S.string(), date: S.string(), items: S.array({ items: item }), confidence: S.number() } });
+  const mealCloud = S.object({ properties: { items: S.array({ items: item }), tip: S.string() } });
+  readModel = ai.getGenerativeModel(g, {
     mode: ai.InferenceMode.PREFER_ON_DEVICE,
-    inCloudParams: { model: CLOUD_MODEL, generationConfig: { responseMimeType: 'application/json', responseSchema: cloudSchema } },
+    inCloudParams: { model: CLOUD_MODEL, generationConfig: { responseMimeType: 'application/json', responseSchema: receiptCloud } },
     onDeviceParams: {
-      createOptions: { expectedInputs: [{ type: 'text' }], expectedOutputs: [{ type: 'text' }] },
-      promptOptions: { responseConstraint: MEAL_SCHEMA },
+      createOptions: { expectedInputs: [{ type: 'text' }, { type: 'image' }], expectedOutputs: [{ type: 'text' }] },
+      promptOptions: { responseConstraint: RECEIPT_SCHEMA },
     },
   });
+  estModel = ai.getGenerativeModel(g, { mode: ai.InferenceMode.ONLY_IN_CLOUD,
+    inCloudParams: { model: CLOUD_MODEL, generationConfig: { responseMimeType: 'application/json', responseSchema: mealCloud } } });
   reviewModel = ai.getGenerativeModel(g, { mode: ai.InferenceMode.ONLY_IN_CLOUD, inCloudParams: { model: CLOUD_MODEL } });
   await checkDevice();
 }
 
 async function checkDevice() {
   const LM = self.LanguageModel;
-  const st = LM ? await LM.availability().catch(() => 'unavailable') : 'unavailable';
+  const st = LM ? await LM.availability({ expectedInputs: [{ type: 'image' }] }).catch(() => 'unavailable') : 'unavailable';
   if (st === 'available') chip("On-device", true);
   else if (st === 'downloadable' || st === 'downloading') {
     chip("Cloud");
@@ -52,16 +57,16 @@ async function checkDevice() {
 $('prepare').addEventListener('click', async () => {
   $('prepare').disabled = true;
   try {
-    await mealModel.initializeDeviceModel((p) => { chip(`Downloading ${Math.round(p * 100)}%`); });
+    await readModel.initializeDeviceModel((p) => { chip(`Downloading ${Math.round(p * 100)}%`); });
   } catch (e) { chip('Cloud'); }
   $('prepare').hidden = (await checkDevice()) === 'available';
   $('prepare').disabled = false;
 });
 
-async function run(model, prompt, mockAnswer) {
-  if (mock) { await new Promise((r) => setTimeout(r, 300)); return { text: mockAnswer, source: 'MOCK' }; }
+async function run(model, request, mockAnswer) {
+  if (mock) { await new Promise((r) => setTimeout(r, 400)); return { text: mockAnswer, source: 'MOCK' }; }
   const t0 = performance.now();
-  const r = await model.generateContent(prompt);
+  const r = await model.generateContent(request);
   // SDK 13.4 InferenceSource values are 'on_device' / 'in_cloud'
   const src = String(r.response.inferenceSource || 'in_cloud').toUpperCase();
   return { text: r.response.text(), source: src, ms: Math.round(performance.now() - t0) };
@@ -71,6 +76,8 @@ const label = { ON_DEVICE: 'on-device', IN_CLOUD: 'cloud', MOCK: 'demo' };
 const badge = (src, ms) => `<div class="src"><i class="dot ${src}"></i>${label[src] || src}${ms ? ' · ' + ms + ' ms' : ''}</div>`;
 function chip(t, on) { const c = $('status'); c.textContent = t; c.classList.toggle('on', !!on); }
 const g1 = (x) => Math.round(x * 10) / 10;
+const sum = (items, k) => items.reduce((a, i) => a + (+i[k] || 0), 0);
+const shortDay = (d) => (d === dayKey() ? 'Today' : new Date(d + 'T12:00:00').toLocaleDateString('en', { month: 'short', day: 'numeric' }));
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 // ---- UI -----------------------------------------------------------------------
@@ -80,44 +87,63 @@ function render() {
   const t = totals(today);
   const pct = Math.min(100, Math.round((t.protein / goal) * 100));
   $('today').innerHTML = `<div class="big">${g1(t.protein)}<small> / ${goal} g protein</small></div><div class="bar"><i style="width:${pct}%"></i></div><div class="sub"><span>${t.kcal} kcal</span><span>${Math.max(0, g1(goal - t.protein))} g to go</span></div>`;
-  $('log').innerHTML = today.slice().reverse().map((e) =>
-    `<li><span><i class="dot ${e.source}"></i>${e.items.map((i) => esc(i.name)).join(', ')}</span><b>${g1(e.items.reduce((a, i) => a + (+i.protein_g || 0), 0))} g</b></li>`).join('');
+  const recent = entries.slice().sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 12);
+  $('log').innerHTML = recent.map((e) =>
+    `<li><span><i class="dot ${e.source}"></i>${esc(e.store || 'Meal')}<em>${esc(e.items.map((i) => i.name).join(', '))}</em></span><b>${g1(sum(e.items, 'protein_g'))} g<small>${shortDay(e.day)}</small></b></li>`).join('');
   const n = (s) => entries.filter((e) => e.source === s).length;
   $('where').textContent = `${n('ON_DEVICE')} on-device · ${n('IN_CLOUD')} cloud`;
 }
 
-const MOCK_MEAL = JSON.stringify({ items: [
-  { name: 'boiled egg', qty: 2, protein_g: 12.6, kcal: 155 }, { name: 'banana', qty: 1, protein_g: 1.3, kcal: 105 }],
-  tip: 'Add a chicken breast or tofu at dinner to close the gap.' });
+const MOCK_RECEIPT = JSON.stringify({ store: 'Kimbap Heaven', date: dayKey(), confidence: 0.82, items: [
+  { name: 'tuna kimbap', qty: 1, protein_g: 11, kcal: 420 }, { name: 'ramyeon', qty: 1, protein_g: 10, kcal: 500 }] });
 
-$('mealForm').addEventListener('submit', async (ev) => {
-  ev.preventDefault();
-  const text = $('meal').value.trim();
-  if (!text) return;
-  const btn = ev.submitter; btn.disabled = true;
-  const out = $('mealOut'); out.hidden = false; out.textContent = '…';
-  try {
-    const goal = +$('goal').value || 120;
-    const eaten = totals(entries.filter((e) => e.day === dayKey())).protein;
-    const r = await run(mealModel, mealPrompt(text, goal, eaten), MOCK_MEAL);
-    const m = parseMeal(r.text);
-    entries.push({ day: dayKey(), items: m.items, source: r.source });
-    save(entries);
-    out.innerHTML = `${badge(r.source, r.ms)}<ul class="rows">${m.items.map((i) => `<li><span>${esc(i.name)}${i.qty > 1 ? ' ×' + i.qty : ''}</span><b>${g1(i.protein_g)} g</b></li>`).join('')}</ul><div class="tip">${esc(m.tip)}</div>`;
-    $('meal').value = '';
-    render();
-  } catch (e) { console.error(e); out.textContent = "Couldn't reach the AI. Try again."; }
-  btn.disabled = false;
+const toPart = (file) => new Promise((ok, no) => {
+  const r = new FileReader();
+  r.onload = () => ok({ inlineData: { data: String(r.result).split(',')[1], mimeType: file.type || 'image/jpeg' } });
+  r.onerror = () => no(r.error); r.readAsDataURL(file);
 });
+
+// A receipt photo is the whole input: read on the device; if unsure, only item names go to the cloud.
+async function addReceipt(file) {
+  if (!file || !/^image\//.test(file.type)) return;
+  const out = $('mealOut'); out.hidden = false; out.innerHTML = '<div class="src">Reading receipt…</div>';
+  $('pick').classList.add('busy');
+  try {
+    const r = await run(readModel, [receiptPrompt(), await toPart(file)], MOCK_RECEIPT);
+    let rec = parseReceipt(r.text), escalated = false, ms = r.ms || 0;
+    if (!rec.items.length) { out.textContent = 'No food on that receipt.'; return; }
+    if (needsCloud(rec, r.source)) {
+      const e = await run(estModel, estimatePrompt(namesOnly(rec.items)), '');
+      rec = { ...rec, items: parseMeal(e.text).items }; escalated = true; ms += e.ms || 0;
+    }
+    const left = leftLabel(r.source, escalated, rec.items.length);
+    const day = rec.date && rec.date <= dayKey() ? rec.date : dayKey();
+    entries.push({ day, at: Date.now(), store: rec.store, items: rec.items, source: r.source, left });
+    save(entries);
+    out.innerHTML = `<div class="src"><i class="dot ${r.source}"></i>${esc(rec.store || 'Receipt')}${ms ? ' · ' + ms + ' ms' : ''}</div>`
+      + `<ul class="rows">${rec.items.map((i) => `<li><span>${esc(i.name)}${i.qty > 1 ? ' ×' + i.qty : ''}</span><b>${g1(i.protein_g)} g</b></li>`).join('')}</ul>`
+      + `<div class="tip">${esc(left)}</div>`;
+    render();
+  } catch (e) { console.error(e); out.textContent = "Couldn't read that receipt. Try again."; }
+  finally { $('pick').classList.remove('busy'); $('file').value = ''; }
+}
+
+$('file').addEventListener('change', (ev) => addReceipt(ev.target.files[0]));
+document.addEventListener('paste', (ev) => {   // a screenshot of a card or delivery receipt
+  const f = [...(ev.clipboardData?.files || [])].find((x) => /^image\//.test(x.type));
+  if (f) { ev.preventDefault(); addReceipt(f); }
+});
+document.addEventListener('dragover', (ev) => ev.preventDefault());
+document.addEventListener('drop', (ev) => { ev.preventDefault(); addReceipt([...ev.dataTransfer.files].find((x) => /^image\//.test(x.type))); });
 
 $('review').addEventListener('click', async () => {
   const out = $('reviewOut'); out.hidden = false;
   const week = weekPayload(entries);
-  if (!week.length) { out.textContent = 'Log a meal first.'; return; }
+  if (!week.length) { out.textContent = 'Add a receipt first.'; return; }
   $('review').disabled = true; out.textContent = '…';
   try {
     const r = await run(reviewModel, reviewPrompt(week, +$('goal').value || 120),
-      `Demo review: ${week.length} day(s) logged. Eggs gave the most protein. Try Greek yogurt at breakfast.`);
+      `Demo review: ${week.length} day(s) logged. Kimbap and ramyeon gave most of your protein. Add eggs or tofu at lunch.`);
     out.innerHTML = badge(r.source, r.ms) + esc(r.text).replace(/\*\*/g, '').split(/\n+/).filter((l) => l.trim()).map((l) => `<p>${l.replace(/^\s*[*-]\s+/, '')}</p>`).join('');
   } catch (e) { console.error(e); out.textContent = "Couldn't reach the AI. Try again."; }
   $('review').disabled = false;

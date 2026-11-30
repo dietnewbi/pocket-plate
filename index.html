@@ -19,10 +19,10 @@
     <label class="goal">Goal <input id="goal" type="number" min="20" max="300" value="120" aria-label="Daily protein goal (g)"> g</label>
   </section>
 
-  <form id="mealForm" class="ask">
-    <input id="meal" placeholder="What did you eat?" autocomplete="off" required>
-    <button type="submit">Log</button>
-  </form>
+  <label id="pick" class="pick">
+    <input id="file" type="file" accept="image/*" hidden>
+    <span>Add receipt</span>
+  </label>
   <div id="mealOut" class="out" hidden></div>
 
   <ul id="log"></ul>

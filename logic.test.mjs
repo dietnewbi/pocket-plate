@@ -33,3 +33,20 @@ test('prompts carry goal and stay short', () => {
   assert.ok(mealPrompt('x'.repeat(5000), 120, 30).length < 1200);
   assert.match(reviewPrompt([], 100), /100 g/);
 });
+
+import { parseReceipt, needsCloud, namesOnly, leftLabel, CONFIDENT } from './logic.js';
+test('receipt: parse, confidence clamp, bad date dropped', () => {
+  const r = parseReceipt('```json\n{"store":"Kimbap Cafe","date":"2026-11-30","items":[{"name":"tuna kimbap","qty":2,"protein_g":18.4,"kcal":640}],"confidence":1.7}\n```');
+  assert.equal(r.store, 'Kimbap Cafe'); assert.equal(r.date, '2026-11-30'); assert.equal(r.confidence, 1); assert.equal(r.items[0].protein_g, 18.4);
+  assert.equal(parseReceipt('{"store":"x","date":"30/11","items":[],"confidence":0.2}').date, '');
+});
+test('receipt: only unsure on-device reads go to the cloud, and only names leave', () => {
+  const r = { confidence: CONFIDENT - 0.1, items: [{ name: 'bibimbap', qty: 1, protein_g: 20, kcal: 600 }] };
+  assert.equal(needsCloud(r, 'ON_DEVICE'), true);
+  assert.equal(needsCloud({ ...r, confidence: 0.9 }, 'ON_DEVICE'), false);
+  assert.equal(needsCloud(r, 'IN_CLOUD'), false);
+  assert.deepEqual(namesOnly(r.items), [{ name: 'bibimbap', qty: 1 }]);
+  assert.equal(leftLabel('ON_DEVICE', false, 1), 'nothing left this device');
+  assert.equal(leftLabel('ON_DEVICE', true, 2), '2 item names sent to the cloud');
+  assert.match(leftLabel('IN_CLOUD', false, 1), /photo read in the cloud/);
+});

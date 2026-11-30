@@ -37,6 +37,10 @@ button:disabled { opacity: .4; cursor: default; }
 #log { margin: 20px 0 0; padding: 0; list-style: none; }
 #log li { padding: 12px 0; border-top: 1px solid var(--line); font-size: 15px; }
 #log li span { flex: 1; min-width: 0; padding-left: 16px; text-indent: -16px; }
+#log li em { display: block; font-style: normal; font-size: 13px; color: var(--mute); text-indent: 0; }
+#log li b small { display: block; font-size: 12px; font-weight: 400; color: var(--mute); text-align: right; }
+.pick { display: flex; align-items: center; justify-content: center; height: 56px; border-radius: 28px; background: var(--ink); color: #fff; font-weight: 600; cursor: pointer; }
+.pick.busy { opacity: .5; pointer-events: none; }
 
 .dot { display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--cloud); vertical-align: middle; }
 .dot.ON_DEVICE { background: var(--ac); } .dot.MOCK { background: #bbb; }
